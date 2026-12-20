@@ -1,0 +1,265 @@
+ height:5px;
+}
+
+.status{
+ color:#b8b4d2;
+ font-size:13px;
+ margin-top:5px;
+}
+
+.chat{
+ width:min(92%,500px);
+ height:270px;
+ overflow-y:auto;
+ padding:12px;
+ display:flex;
+ flex-direction:column;
+ gap:12px;
+}
+
+.msg{
+ padding:12px 15px;
+ border-radius:16px;
+ max-width:85%;
+ line-height:1.4;
+ overflow-wrap:anywhere;
+}
+.msg.me{
+ background:#715bd5;
+ align-self:flex-end;
+}
+.msg.ade{
+ background:#292641;
+ border:1px solid #51466d;
+ align-self:flex-start;
+}
+
+.controls{
+ width:min(92%,500px);
+ padding:10px 0 25px;
+}
+
+form{
+ display:flex;
+ gap:8px;
+}
+
+input{
+ flex:1;
+ min-width:0;
+ padding:15px;
+ border-radius:25px;
+ border:1px solid #554b79;
+ background:#24213d;
+ color:white;
+ outline:none;
+ font-size:15px;
+}
+
+button{
+ border:0;
+ border-radius:25px;
+ padding:13px 17px;
+ background:#e98fbd;
+ color:#24162b;
+ font-weight:bold;
+ font-size:15px;
+}
+
+button:disabled{opacity:.5}
+
+.extra{
+ display:flex;
+ justify-content:center;
+ gap:10px;
+ margin-top:12px;
+}
+
+.extra button{
+ background:#34304e;
+ color:white;
+}
+
+footer{
+ color:#77738e;
+ font-size:11px;
+ padding-bottom:15px;
+}
+</style>
+</head>
+
+<body>
+
+<header>ADE <span>♥</span></header>
+
+<div class="robot-area">
+ <div class="robot" id="robot" data-mood="happy">
+  <div class="ear left"></div>
+  <div class="ear right"></div>
+  <div class="face">
+   <div class="eye"></div>
+   <div class="eye"></div>
+   <div class="cheek left"></div>
+   <div class="cheek right"></div>
+   <div class="mouth"></div>
+  </div>
+ </div>
+</div>
+
+<div class="status" id="status">Seni dinliyorum...</div>
+
+<div class="chat" id="chat">
+ <div class="msg ade">
+  Merhaba! Ben Ade. Artık seninle konuşmaya hazırım! 🩷
+ </div>
+</div>
+
+<div class="controls">
+ <form id="form">
+  <input id="message" placeholder="Ade'ye bir şey yaz..." autocomplete="off">
+  <button id="send" type="submit">Gönder</button>
+ </form>
+
+ <div class="extra">
+  <button id="speak" type="button">🔊 Son cevabı oku</button>
+  <button id="sleep" type="button">🌙</button>
+ </div>
+</div>
+
+<footer>ADE • Kişisel Asistan</footer>
+
+<script>
+const robot = document.getElementById('robot');
+const chat = document.getElementById('chat');
+const statusText = document.getElementById('status');
+const input = document.getElementById('message');
+const sendButton = document.getElementById('send');
+
+const WORKER_URL =
+"https://ade.a81161829.workers.dev";
+
+function setMood(mood){
+ robot.dataset.mood = mood;
+}
+
+function add(text,who){
+ const d = document.createElement('div');
+ d.className = 'msg ' + who;
+ d.textContent = text;
+ chat.appendChild(d);
+ chat.scrollTop = chat.scrollHeight;
+}
+
+async function reply(message){
+ const response = await fetch(WORKER_URL,{
+  method:'POST',
+  headers:{
+   'Content-Type':'application/json'
+  },
+  body:JSON.stringify({
+   message:message
+  })
+ });
+
+ const data = await response.json();
+
+ if(!response.ok){
+  throw new Error(data.error || 'Sunucu hatası.');
+ }
+
+ return data.reply || 'Cevap alınamadı.';
+}
+
+document.getElementById('form')
+.addEventListener('submit',async function(e){
+
+ e.preventDefault();
+
+ const message = input.value.trim();
+ if(!message) return;
+
+ add(message,'me');
+ input.value = '';
+
+ sendButton.disabled = true;
+ statusText.textContent = 'Ade düşünüyor...';
+ setMood('happy');
+ robot.classList.add('talking');
+
+ try{
+  const answer = await reply(message);
+
+  add(answer,'ade');
+  statusText.textContent = 'Seni dinliyorum...';
+
+  if(/kork|ürk/i.test(message)){
+   setMood('scared');
+  }else if(/vay|gerçekten mi/i.test(answer)){
+   setMood('surprised');
+  }else{
+   setMood('happy');
+  }
+
+ }catch(error){
+  add('Bağlantı sorunu: '+error.message,'ade');
+  statusText.textContent = 'Bağlantı kontrol edilmeli.';
+  setMood('surprised');
+
+ }finally{
+  robot.classList.remove('talking');
+  sendButton.disabled = false;
+  input.focus();
+ }
+});
+
+document.getElementById('speak')
+.addEventListener('click',function(){
+
+ const last = chat.querySelector('.msg:last-child');
+ if(!last) return;
+
+ if(!('speechSynthesis' in window)){
+  statusText.textContent = 'Sesli okuma desteklenmiyor.';
+  return;
+ }
+
+ speechSynthesis.cancel();
+
+ const speech = new SpeechSynthesisUtterance(
+  last.textContent
+ );
+
+ speech.lang = 'tr-TR';
+ speech.rate = 1.02;
+ speech.pitch = 1.2;
+
+ speech.onstart = function(){
+  robot.classList.add('talking');
+  setMood('happy');
+ };
+
+ speech.onend = function(){
+  robot.classList.remove('talking');
+ };
+
+ speechSynthesis.speak(speech);
+});
+
+document.getElementById('sleep')
+.addEventListener('click',function(){
+ if(robot.dataset.mood === 'sleep'){
+  setMood('happy');
+  statusText.textContent = 'Uyandım! 🩷';
+ }else{
+  setMood('sleep');
+  statusText.textContent = 'Biraz dinleniyorum...';
+ }
+});
+
+setTimeout(function(){
+ setMood('happy');
+},800);
+</script>
+
+</body>
+</html>
